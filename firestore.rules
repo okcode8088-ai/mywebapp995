@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Collection: applications
+    // Used by index.html to store submitted applications.
+    match /applications/{applicationId} {
+
+      // Anyone can SUBMIT a new application (public form, no login required),
+      // but only if the data looks like a real, well-formed submission.
+      allow create: if
+        // required fields must exist and be non-empty strings
+        request.resource.data.fullname is string &&
+        request.resource.data.fullname.size() > 0 &&
+        request.resource.data.fullname.size() < 200 &&
+
+        request.resource.data.position is string &&
+        request.resource.data.position.size() > 0 &&
+
+        request.resource.data.mobile is string &&
+        request.resource.data.mobile.size() > 0 &&
+
+        // must include a server-generated timestamp (prevents spoofed dates)
+        request.resource.data.submittedAt == request.time &&
+
+        // basic size guard so the form can't be abused to store huge payloads
+        request.resource.data.size() < 40;
+
+      // Nobody can read, edit, or delete applications from the browser
+      // UNLESS they are signed in (Firebase Authentication). Sign-in is
+      // required by the admin.html console before it can list, edit, or
+      // delete records.
+      //
+      // NOTE: this treats *any* signed-in account as an admin. Only create
+      // accounts for trusted staff (Firebase Console → Authentication →
+      // Users → Add user). For stricter role-based access as the team
+      // grows, switch this to check a custom auth claim, e.g.:
+      //   allow read, update, delete: if request.auth != null
+      //                                  && request.auth.token.admin == true;
+      allow read, update, delete: if request.auth != null;
+    }
+
+    // Deny everything else by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
